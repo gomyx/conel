@@ -1,19 +1,22 @@
 # conel
 
-conel is a Python utility that inspects Dockerfiles for apt cache issues and returns a precise exit code.
+conel: point it at your geographic coordinates, get a list of geohash lint findings, nothing more.
 
-conel - apt cache for Dockerfiles, in Python
+conel - geohash lint for geographic coordinates, in Python
 
-## More docs
 
-- [Usage](./USAGE.md)
-- [Design](./DESIGN.md)
-- [Releases](https://github.com/gomyx/conel/releases)
-- [Wiki](https://github.com/gomyx/conel/wiki)
+## Documentation
+
+- [Usage guide](./USAGE.md): commands, flags and exit codes
+- [Design notes](./DESIGN.md): scope and the decisions behind the output format
+- [FAQ](./FAQ.md): common questions about geohash lint
+- [Changelog](./CHANGELOG.md): what changed in each release
+- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
+- [Releases](https://github.com/gomyx/conel/releases) and [wiki](https://github.com/gomyx/conel/wiki)
 
 ## Motivation
 
-It is easy to assume this is solved. It is not: shell-form CMD runs under /bin/sh -c and does not receive signals directly, while a .dockerignore file controls what reaches the build context.
+It is easy to assume this is solved. It is not: ring winding order matters in GeoJSON RFC 7946, while distance on a sphere is not Euclidean; haversine is the usual approximation.
 
 ## Getting it
 
@@ -26,7 +29,7 @@ Single file, standard library only. Works on Python 3.10 or newer.
 ## Running it
 
 ```sh
-python -m conel sample.docker
+python -m conel sample.geo
 ```
 
 From code:
@@ -34,7 +37,7 @@ From code:
 ```python
 from main import run
 
-code = run(["--write", "sample.docker"])
+code = run(["--write", "sample.geo"])
 raise SystemExit(code)
 ```
 
@@ -45,50 +48,48 @@ Exit codes: 0 clean, 1 findings, 2 unreadable input.
 | Option | Effect |
 |---|---|
 | `--silent` | suppress output; rely on the exit code |
-| `-` | read from stdin |
-| `--write` | save a repaired copy as <input>.fixed |
-| `--limit N` | inspect at most N instructions |
+| `--format ndjson` | one JSON object per finding |
+| `--limit N` | inspect at most N points |
 | `--fail-fast` | stop at the first finding |
 
 ## What it catches
 
-- The latest tag is mutable and breaks reproducible builds.
-- Each RUN line creates a layer, so cleanup in a later line does not shrink the image.
-- Build arguments declared before FROM are only visible to FROM lines.
-- ADD auto-extracts local tar archives while COPY does not.
+- GeoJSON puts longitude before latitude, the reverse of most maps.
+- Degrees-minutes-seconds strings use several symbol conventions.
+- Polygons that cross the antimeridian need special handling.
+- WGS84 and web mercator coordinates look alike but are not interchangeable.
 
 ## Questions
 
 **How big can inputs be?**
-Inputs are processed instruction by instruction, so size is bounded by disk, not memory.
+Inputs are processed point by point, so size is bounded by disk, not memory.
 
-**Is the ordering deterministic?**
-Findings are ordered by position, then by rule name.
+**Does it work in pipelines?**
+That is the main use. Check the exit code, or parse the ndjson.
 
 
 ## Known gaps
 
-Malformed instructions are flagged, not repaired.
+Malformed points are flagged, not repaired.
 
 ## Helping out
 
-If it mis-reports something, attach the input; that is all I need.
+Bug reports with a tiny reproducing point get fixed first.
 
-## Notes on Dockerfiles
+## Notes on geographic coordinates
 
-Shell-form CMD runs under /bin/sh -c and does not receive signals directly. A .dockerignore file controls what reaches the build context. The latest tag is mutable and breaks reproducible builds. Each RUN line creates a layer, so cleanup in a later line does not shrink the image. Build arguments declared before FROM are only visible to FROM lines. ADD auto-extracts local tar archives while COPY does not.
+Ring winding order matters in GeoJSON RFC 7946. Distance on a sphere is not Euclidean; haversine is the usual approximation. GeoJSON puts longitude before latitude, the reverse of most maps. Degrees-minutes-seconds strings use several symbol conventions. Polygons that cross the antimeridian need special handling. WGS84 and web mercator coordinates look alike but are not interchangeable.
 
 ## Sample output
 
 ```
-conel [pass] instruction #1: shell-form CMD runs under /bin/sh -c and does not receive si
-conel [repair] instruction #2: a .dockerignore file controls what reaches the build context
-conel [pass] instruction #3: the latest tag is mutable and breaks reproducible builds
-conel [repair] instruction #4: each RUN line creates a layer, so cleanup in a later line do
-conel [pass] instruction #5: build arguments declared before FROM are only visible to FRO
-conel [note] instruction #6: ADD auto-extracts local tar archives while COPY does not
-conel [repair] instruction #7: shell-form CMD runs under /bin/sh -c and does not receive si
-conel [repair] instruction #8: a .dockerignore file controls what reaches the build context
+conel [pass] point #1: ring winding order matters in GeoJSON RFC 7946
+conel [pass] point #2: distance on a sphere is not Euclidean; haversine is the usua
+conel [note] point #3: GeoJSON puts longitude before latitude, the reverse of most 
+conel [pass] point #4: degrees-minutes-seconds strings use several symbol conventio
+conel [pass] point #5: polygons that cross the antimeridian need special handling
+conel [repair] point #6: WGS84 and web mercator coordinates look alike but are not in
+conel [repair] point #7: ring winding order matters in GeoJSON RFC 7946
 ```
 
 ## Tests
@@ -97,8 +98,8 @@ Each rule has a fixture under tests/ and an expected report; the runner diffs th
 
 ## Choices made
 
-Findings go to stdout, diagnostics to stderr. Ambiguity is reported, never guessed. Output is ordered and reproducible.
+Strict by default, with flags to loosen. Findings go to stdout, diagnostics to stderr. Ambiguity is reported, never guessed.
 
 ## History
 
-- main: work in progress.
+- v0.1.0: initial tagged release.
